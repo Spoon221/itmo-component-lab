@@ -1,0 +1,15 @@
+{
+  "name": "itmo-component-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Компонент анализа файловой системы в Docker (ИСУ 506807)",
+  "scripts": {
+    "start": "node src/cli.mjs",
+    "test": "node --test test/scanner.test.mjs",
+    "test:container": "node --test --test-concurrency=1 test/container.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

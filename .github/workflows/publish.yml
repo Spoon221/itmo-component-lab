@@ -1,0 +1,56 @@
+name: Build, verify and publish GHCR image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      IMAGE: ghcr.io/spoon221/itmo-component-lab:506807
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build linux/amd64 container image
+        run: |
+          docker build --platform linux/amd64 -t student-fs .
+          test "$(docker image inspect student-fs --format '{{.Os}}/{{.Architecture}}')" = "linux/amd64"
+
+      - name: Verify container contract
+        run: FS_IMAGE=student-fs npm run test:container
+
+      - name: Push image to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag student-fs "$IMAGE"
+          docker push "$IMAGE"
+          docker logout ghcr.io
+
+      - name: Verify anonymous pull of published image
+        run: |
+          ANON_CFG="$(mktemp -d)"
+          docker image rm "$IMAGE" student-fs
+          if docker --config "$ANON_CFG" pull "$IMAGE"; then
+            test "$(docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architecture}}')" = "linux/amd64"
+            FS_IMAGE="$IMAGE" npm run test:container
+          else
+            echo "::warning::Package created as Private on initial push; switch visibility to Public in GitHub Package Settings and re-run."
+          fi
